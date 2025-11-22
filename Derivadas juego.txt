@@ -1,0 +1,258 @@
+<script>
+    // --- PARÁMETROS DE TIEMPO AJUSTADOS ---
+    const INITIAL_TIME = 60; 
+    const BONUS_TIME = 10;    // Gana 10 segundos
+    const PENALTY_TIME = 15; // Quita 15 segundos
+    // ----------------------------------------
+
+    // Lista de problemas. El primer elemento de 'distractorsLatex' SIEMPRE debe ser la respuesta correcta.
+    const problems = [
+        { funcLatex: "x^2", deriv: "2x", 
+          distractorsLatex: ["2x", "x", "2", "\\frac{x^3}{3}"] },
+        
+        { funcLatex: "\\sin(x)", deriv: "\\cos(x)", 
+          distractorsLatex: ["\\cos(x)", "-\\cos(x)", "\\frac{1}{\\cos(x)}", "-\\sin(x)"] },
+        
+        { funcLatex: "e^x", deriv: "e^x", 
+          distractorsLatex: ["e^x", "xe^x", "0", "\\ln(x)"] },
+        
+        { funcLatex: "4x^3", deriv: "12x^2", 
+          distractorsLatex: ["12x^2", "4x^2", "x^4", "4x"] },
+        
+        { funcLatex: "\\ln(x)", deriv: "\\frac{1}{x}", 
+          distractorsLatex: ["\\frac{1}{x}", "x", "e^x", "-\\frac{1}{x^2}"] },
+        
+        { funcLatex: "\\cos(x)", deriv: "-\\sin(x)", 
+          distractorsLatex: ["-\\sin(x)", "\\sin(x)", "-\\cos(x)", "\\frac{1}{\\sin(x)}"] },
+        
+        { funcLatex: "\\frac{1}{x}", deriv: "-\\frac{1}{x^2}", 
+          distractorsLatex: ["-\\frac{1}{x^2}", "\\frac{1}{x^2}", "\\ln(x)", "1"] },
+        
+        { funcLatex: "xe^x", deriv: "e^x + xe^x", 
+          distractorsLatex: ["e^x + xe^x", "e^x", "x + e^x", "x e^x"] }, 
+        
+        { funcLatex: "\\sin(2x)", deriv: "2\\cos(2x)", 
+          distractorsLatex: ["2\\cos(2x)", "\\cos(2x)", "-\\cos(2x)", "2\\sin(2x)"] },
+    ];
+
+    let currentProblem = null;
+    let score = 0;
+    let timeLeft = INITIAL_TIME; 
+    let timerInterval;
+    let gameActive = false;
+
+    // Elementos del DOM
+    const problemDisplayContainer = document.getElementById('problemDisplayContainer'); 
+    const optionsContainer = document.getElementById('optionsContainer');
+    const scoreDisplay = document.getElementById('score');
+    const timerDisplay = document.getElementById('timer');
+    const feedbackDisplay = document.getElementById('feedback');
+    const startButton = document.getElementById('startButton');
+    const timeFeedback = document.getElementById('timeFeedback'); 
+
+    // Función que inicializa los valores del DOM y aplica el mensaje inicial
+    function initializeGameDisplay() {
+        // Ocultar opciones al inicio
+        optionsContainer.style.display = 'none';
+
+        // Establecer el mensaje inicial en el contenedor de la función
+        problemDisplayContainer.textContent = `Presiona Iniciar`;
+    }
+
+    // --- FUNCIÓN DE CARGA AGRESIVA (La parte nueva) ---
+    // Esta función se asegura de que todo esté cargado antes de inicializar la pantalla
+    window.onload = function() {
+        // Pequeño retraso adicional para entornos restringidos como Google Sites
+        setTimeout(initializeGameDisplay, 50); 
+    };
+
+    // --- Funciones de Utilidad ---
+    function updateTimerDisplay() {
+        if (timeLeft < 0) {
+            timeLeft = 0;
+        }
+        timerDisplay.textContent = `Tiempo: ${timeLeft}s`;
+    }
+
+    function showTimeFeedback(amount) {
+        const rect = problemDisplayContainer.getBoundingClientRect();
+        const containerRect = problemDisplayContainer.closest('.game-container').getBoundingClientRect();
+        
+        timeFeedback.style.position = 'absolute';
+        timeFeedback.style.top = `${containerRect.top + 50}px`;
+        timeFeedback.style.left = `${containerRect.left + containerRect.width / 2}px`;
+        timeFeedback.style.transform = 'translate(-50%, 0)';
+        
+        if (amount > 0) {
+            timeFeedback.textContent = `+${amount}s`;
+            timeFeedback.className = 'time-bonus';
+        } else {
+            timeFeedback.textContent = `${amount}s`;
+            timeFeedback.className = 'time-penalty';
+        }
+
+        timeFeedback.style.opacity = 1;
+        
+        setTimeout(() => {
+            timeFeedback.style.opacity = 0;
+        }, 1000); 
+    }
+
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+    }
+
+    // --- Funciones de Juego ---
+    function startGame() {
+        if (gameActive) return; 
+        gameActive = true;
+        score = 0;
+        timeLeft = INITIAL_TIME;
+        scoreDisplay.textContent = `Puntuación: ${score}`;
+        feedbackDisplay.textContent = '';
+        startButton.style.display = 'none';
+        optionsContainer.style.display = 'grid';
+
+        updateTimerDisplay();
+        nextProblem();
+        startTimer();
+    }
+
+    function startTimer() {
+        clearInterval(timerInterval); 
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            updateTimerDisplay();
+
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }, 1000);
+    }
+
+    function endGame() {
+        clearInterval(timerInterval);
+        gameActive = false;
+        problemDisplayContainer.textContent = `¡Juego Terminado!`; 
+        optionsContainer.innerHTML = '';
+        optionsContainer.style.display = 'none';
+        feedbackDisplay.textContent = `¡Obtuviste ${score} puntos! Vuelve a intentarlo.`;
+        startButton.textContent = 'Jugar de Nuevo';
+        startButton.style.display = 'block';
+    }
+
+    function nextProblem() {
+        if (!gameActive) return;
+
+        const randomIndex = Math.floor(Math.random() * problems.length);
+        currentProblem = problems[randomIndex];
+
+        // Renderiza la función (f(x)) con KaTeX
+        try {
+            // Unimos el prefijo con la fórmula KaTeX para asegurar la correcta renderización
+            katex.render(`f(x) = ${currentProblem.funcLatex}`, problemDisplayContainer, {
+                throwOnError: false,
+                displayMode: true
+            });
+        } catch (e) {
+            problemDisplayContainer.textContent = `f(x) = ${currentProblem.funcLatex}`; 
+        }
+        
+        generateOptions();
+        feedbackDisplay.textContent = '';
+    }
+
+    function generateOptions() {
+        optionsContainer.innerHTML = '';
+        
+        let options = [...currentProblem.distractorsLatex];
+        shuffleArray(options);
+
+        options.forEach(optionLatex => {
+            const button = document.createElement('button');
+            button.className = 'option-button';
+            button.setAttribute('data-answer', optionLatex); 
+            
+            // Renderiza la fórmula KaTeX en el botón
+            try {
+                katex.render(optionLatex, button, {
+                    throwOnError: false,
+                    displayMode: false
+                });
+            } catch (e) {
+                button.textContent = optionLatex;
+            }
+
+            button.onclick = () => checkAnswer(button);
+            optionsContainer.appendChild(button);
+        });
+    }
+
+    function checkAnswer(clickedButton) {
+        if (!gameActive) return;
+
+        // Deshabilita todos los botones
+        Array.from(optionsContainer.children).forEach(btn => btn.disabled = true);
+
+        const userAnswerLatex = clickedButton.getAttribute('data-answer');
+        const correctAnswerLatex = currentProblem.deriv;
+        
+        const isCorrect = userAnswerLatex === correctAnswerLatex;
+
+        if (isCorrect) {
+            score++;
+            timeLeft += BONUS_TIME;
+            
+            scoreDisplay.textContent = `Puntuación: ${score}`;
+            feedbackDisplay.className = 'correct';
+            feedbackDisplay.textContent = `¡Correcto! +1 Punto`;
+            clickedButton.style.backgroundColor = '#4CAF50';
+            
+            updateTimerDisplay();
+            showTimeFeedback(BONUS_TIME);
+        } else {
+            timeLeft -= PENALTY_TIME;
+            
+            feedbackDisplay.className = 'incorrect';
+            clickedButton.style.backgroundColor = '#FF6B6B';
+            
+            let feedbackText = document.createElement('span');
+            feedbackText.textContent = `Incorrecto. `;
+
+            // Resaltar la respuesta correcta
+            Array.from(optionsContainer.children).forEach(btn => {
+                if (btn.getAttribute('data-answer') === correctAnswerLatex) {
+                    btn.style.border = '2px solid #4CAF50';
+                }
+            });
+
+            feedbackDisplay.innerHTML = '';
+            feedbackDisplay.appendChild(feedbackText);
+            
+            // Renderizar la respuesta correcta en el feedback
+            let correctFormula = document.createElement('span');
+            feedbackDisplay.appendChild(document.createTextNode('La respuesta era: '));
+            try {
+                 katex.render(correctAnswerLatex, correctFormula, { throwOnError: false, displayMode: false });
+            } catch (e) {
+                correctFormula.textContent = correctAnswerLatex; 
+            }
+            feedbackDisplay.appendChild(correctFormula);
+
+
+            updateTimerDisplay();
+            showTimeFeedback(-PENALTY_TIME);
+            
+            if (timeLeft <= 0) {
+                setTimeout(endGame, 1500); 
+                return;
+            }
+        }
+
+        setTimeout(nextProblem, 1500); 
+    }
+
+</script>
